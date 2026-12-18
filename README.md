@@ -1,86 +1,103 @@
-# Domain Profiling Discord Bot
+# URLUnmasker
 
-This project is a Discord bot designed to provide detailed domain profiling directly within Discord servers. The bot can analyze domains, retrieve WHOIS information, resolve DNS records, check IP details, and fetch related data from Wikidata, making it a powerful tool for server admins, cybersecurity enthusiasts, and anyone interested in domain intelligence.
+A domain profiling backend API and Discord bot built with Node.js, Express, and `discord.js`. Given a domain name, the API resolves its IP address via DNS and aggregates WHOIS, IP geolocation/ISP, and Wikidata entity information in parallel.
 
 ## Features
 
-- **Domain Profiling**: Get comprehensive information about any domain name.
-- **WHOIS Lookup**: Retrieve registration details, expiration dates, and ownership info.
-- **DNS Resolution**: Resolve domain DNS records (A, AAAA, MX, etc.).
-- **IP Information**: Get geolocation and network details for domain IPs.
-- **Wikidata Integration**: Fetch additional metadata about domains from Wikidata.
-- **Discord Integration**: Interact with the bot using Discord commands.
+- **Express REST API (`server.js`):** Exposes `GET /api/domain/:domain` to look up a domain's IP address (`dns.promises.lookup`) and run parallel enrichment calls to:
+  - WhoisXML API (`services/whoisService.js`) for owner/registrant and registrar details
+  - IPinfo (`services/ipService.js`) for country, city, ISP, and organization details
+  - Wikidata SPARQL (`services/wikidataService.js`) for matching organization/entity records (`wdt:P856`)
+- **Discord Bot (`bot.js`):** Listens for messages starting with `!domain <domain>` (`GatewayIntentBits.Guilds`, `GuildMessages`, `MessageContent`) and replies with domain, IP, owner, registrar, location (`city, country`), and ISP.
+
+Note: `bot.js` currently queries the deployed endpoint `https://urlunmasker.onrender.com/api/domain/<domain>`. Update that URL in `bot.js` if you want the bot to call a locally running `server.js` instance.
+
+## Tech Stack
+
+- **Runtime:** Node.js (CommonJS)
+- **Backend:** Express 5 (`^5.2.1`), `cors`, `axios`, `dotenv`
+- **Discord Integration:** `discord.js` (`^14.26.3`)
+- **Deployment Config:** `railway.json` (Nixpacks builder, `node bot.js`)
 
 ## Project Structure
 
+```text
+URLUnmasker/
+├── .gitignore
+├── README.md
+├── bot.js                        # Discord bot (!domain <domain>)
+├── package-lock.json
+├── package.json
+├── railway.json                  # Railway deployment configuration
+├── server.js                     # Express API entry point
+├── controllers/
+│   └── domainController.js       # Orchestrates DNS + WHOIS/IP/Wikidata lookups
+├── routes/
+│   └── domainRoutes.js           # Mounts GET /:domain under /api/domain
+├── services/
+│   ├── ipService.js              # IPinfo lookup
+│   ├── whoisService.js           # WhoisXML API lookup
+│   └── wikidataService.js        # Wikidata SPARQL lookup
+└── utils/
+    └── dnsResolver.js            # dns.promises.lookup wrapper
 ```
-bot.js                  # Main entry point for the Discord bot
-server.js               # (Optional) HTTP server for health checks or webhooks
-controllers/
-  domainController.js   # Handles domain profiling logic and command processing
-routes/
-  domainRoutes.js       # (If using HTTP server) API routes for domain actions
-services/
-  ipService.js          # Service for IP lookup and geolocation
-  whoisService.js       # Service for WHOIS queries
-  wikidataService.js    # Service for fetching Wikidata info
-utils/
-  dnsResolver.js        # Utility for DNS resolution
-package.json            # Project dependencies and scripts
-.env                    # Environment variables (Discord token, API keys, etc.)
+
+## API Endpoint
+
+### `GET /api/domain/:domain`
+
+Example response:
+
+```json
+{
+  "domain": "example.com",
+  "ip": "93.184.216.34",
+  "owner": "N/A",
+  "registrar": "RESERVED-Internet Assigned Numbers Authority",
+  "country": "US",
+  "city": "Norwell",
+  "isp": "Edgecast Inc.",
+  "organization": "Example"
+}
 ```
 
-## Setup Instructions
+Returns `400 { "error": "Invalid domain" }` if DNS resolution fails.
 
-1. **Clone the repository**
-   ```
-   git clone <repo-url>
-   cd domain profiling
-   ```
+## Discord Bot Usage
 
-2. **Install dependencies**
-   ```
-   npm install
-   ```
+Send a message in a channel where the bot has read/send permissions and the **Message Content Intent** is enabled:
 
-3. **Configure environment variables**
-   - Create a `.env` file in the root directory.
-   - Add your Discord bot token and any required API keys:
-     ```
-     DISCORD_TOKEN=your-bot-token-here
-     ```
+```text
+!domain example.com
+```
 
-4. **Run the bot**
-   ```
-   node bot.js
-   ```
-   Or, if using the HTTP server:
-   ```
-   node server.js
-   ```
+## Environment Variables
 
-## Usage
+Create a `.env` file in the project root:
 
-- Invite the bot to your Discord server.
-- Use commands (e.g., `/profile <domain>`) to get domain information.
-- The bot will respond with detailed profiling results in the channel.
+| Variable | Used By | Description |
+|---|---|---|
+| `PORT` | `server.js` | Port for the Express API server |
+| `DISCORD_TOKEN` | `bot.js` | Discord bot token |
+| `IP_API_KEY` | `services/ipService.js` | IPinfo API token |
+| `WHOIS_API_KEY` | `services/whoisService.js` | WhoisXML API key |
 
-## Requirements
+## Setup and Run
 
-- Node.js (v14 or higher recommended)
-- Discord bot token
-- Internet access for API lookups
+### 1. Install Dependencies
 
-## Customization
+```bash
+npm install
+```
 
-- Add or modify services in the `services/` folder to extend profiling capabilities.
-- Update command handling in `controllers/domainController.js` to support new features.
+### 2. Run the Express API Server
 
-## License
+```bash
+npm start
+```
 
-This project is provided for educational and research purposes. Please review the LICENSE file for more information.
+### 3. Run the Discord Bot
 
----
-
-**Maintainer:** Your Name Here
-**Contact:** your.email@example.com
+```bash
+npm run bot
+```
